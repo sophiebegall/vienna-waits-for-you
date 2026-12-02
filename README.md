@@ -74,14 +74,19 @@ Fine for café recommendations, not for anything private.
 **Names aren't verified.** Someone could type your name. It's a friend group,
 not a bank.
 
-**Anyone can delete.** The page only shows a Remove button on entries matching
-your own name, but the database policy allows any delete, so a determined person
-with the URL could remove others' entries. To lock that down, drop the
-`activities_delete` policy in Supabase:
+**Entries are permanent.** There's no delete policy on `activities`, so nobody
+can remove an entry through the page — and the page shows no Remove button, to
+match. Tidy up typos and duplicates in the Supabase table editor. To let people
+remove their own entries instead, add the policy back and restore the button in
+`app.js`:
 
 ```sql
-drop policy activities_delete on activities;
+create policy activities_delete on activities for delete to anon using (true);
+grant delete on public.activities to anon;
 ```
+
+Dropping someone from an activity still works: `interests` keeps its delete
+policy, which is what the "I'm in" toggle uses.
 
 **If it gets spammed,** go to Supabase → **Authentication → Policies** and drop
 the `anon` insert policies; the list stays readable but goes frozen until you put

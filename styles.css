@@ -416,17 +416,6 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .btn-in[aria-pressed="true"]::before { content: "✓ "; }
 .btn-in:disabled { opacity: 0.5; cursor: default; }
 
-.btn-del {
-  font: inherit;
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-.btn-del:hover { color: #b4452f; }
-
 .counter {
   font-variant-numeric: tabular-nums;
   font-weight: 600;

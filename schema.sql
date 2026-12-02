@@ -44,9 +44,11 @@ drop policy if exists activities_delete on activities;
 
 create policy activities_read   on activities for select to anon using (true);
 create policy activities_insert on activities for insert to anon with check (true);
--- Lets anyone remove an entry, so typos and duplicates can be cleaned up.
--- Drop this policy if you'd rather nothing could ever be deleted.
-create policy activities_delete on activities for delete to anon using (true);
+-- Deliberately NO delete policy on activities: entries are permanent once
+-- added, and the page shows no Remove button to match. Tidy up mistakes in
+-- the Supabase table editor. If you'd rather people could remove their own
+-- typos, add this back and restore the button in app.js:
+--   create policy activities_delete on activities for delete to anon using (true);
 
 drop policy if exists interests_read   on interests;
 drop policy if exists interests_insert on interests;
@@ -66,7 +68,7 @@ create policy interests_delete on interests for delete to anon using (true);
 -- ---------------------------------------------------------------------
 
 grant usage on schema public to anon;
-grant select, insert, delete on public.activities to anon;
+grant select, insert         on public.activities to anon;
 grant select, insert, delete on public.interests  to anon;
 
 -- ---------------------------------------------------------------------

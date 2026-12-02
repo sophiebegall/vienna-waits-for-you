@@ -203,14 +203,9 @@
     }
     meta.append(inList);
 
-    if (me && activity.added_by.toLowerCase() === me.toLowerCase()) {
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "btn-del";
-      del.textContent = "Remove";
-      del.addEventListener("click", () => removeActivity(activity));
-      meta.append(del);
-    }
+    // No Remove button: the database has no delete policy on activities, so a
+    // delete would silently do nothing and the row would reappear on the next
+    // refresh. Entries are removed in the Supabase table editor.
     entry.append(meta);
 
     const side = document.createElement("div");
@@ -336,19 +331,6 @@
     } finally {
       busy.delete(activity.id);
       render();
-    }
-  }
-
-  async function removeActivity(activity) {
-    if (!db) return;
-    const ok = window.confirm(`Remove "${activity.title}" from the list?`);
-    if (!ok) return;
-    try {
-      const { error } = await db.from("activities").delete().eq("id", activity.id);
-      if (error) throw error;
-      await load();
-    } catch (err) {
-      showStatus(errorNotice(`Couldn't remove it: ${err.message || err}`), true);
     }
   }
 
