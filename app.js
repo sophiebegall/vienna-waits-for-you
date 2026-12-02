@@ -45,6 +45,14 @@
     nameCancel: document.getElementById("nameCancel"),
     refreshBtn: document.getElementById("refreshBtn"),
     liveDot: document.getElementById("liveDot"),
+    feedbackBtn: document.getElementById("feedbackBtn"),
+    feedbackModal: document.getElementById("feedbackModal"),
+    feedbackForm: document.getElementById("feedbackForm"),
+    feedbackKind: document.getElementById("feedbackKind"),
+    feedbackMessage: document.getElementById("feedbackMessage"),
+    feedbackName: document.getElementById("feedbackName"),
+    feedbackCancel: document.getElementById("feedbackCancel"),
+    feedbackSend: document.getElementById("feedbackSend"),
   };
 
   /** @type {{activities: any[], interests: any[]}} */
@@ -334,6 +342,91 @@
     }
   }
 
+  // -------------------------------------------------------------- feedback
+
+  function openFeedback() {
+    // Pre-fill the name they already told us; they can clear it.
+    if (!el.feedbackName.value) el.feedbackName.value = me;
+    el.feedbackModal.hidden = false;
+    el.feedbackMessage.focus();
+  }
+
+  function closeFeedback() {
+    el.feedbackModal.hidden = true;
+  }
+
+  async function sendFeedback(event) {
+    event.preventDefault();
+    const message = el.feedbackMessage.value.trim();
+    if (!message) return;
+
+    // No database (or the feedback table isn't there yet): hand them the
+    // GitHub form with what they typed already in it, rather than losing it.
+    if (!db) { handOffToGithub(message); return; }
+
+    el.feedbackSend.disabled = true;
+    el.feedbackSend.textContent = "Sending…";
+    try {
+      const { error } = await db.from("feedback").insert({
+        kind: el.feedbackKind.value,
+        message,
+        from_name: el.feedbackName.value.trim() || null,
+      });
+      if (error) throw error;
+      closeFeedback();
+      el.feedbackForm.reset();
+      el.feedbackKind.value = "other";
+      showStatus(thanksNotice(), false);
+    } catch (err) {
+      showStatus(feedbackFailed(message, err), true);
+      closeFeedback();
+    } finally {
+      el.feedbackSend.disabled = false;
+      el.feedbackSend.textContent = "Send it";
+    }
+  }
+
+  function githubUrlFor(message) {
+    const kind = el.feedbackKind.value;
+    const template = kind === "idea" ? "idea.yml" : "problem.yml";
+    const params = new URLSearchParams({ template });
+    // The issue forms both have a field with this id, so the text carries over.
+    params.set(kind === "idea" ? "idea" : "what-happened", message);
+    return `https://github.com/sophiebegall/vienna-waits-for-you/issues/new?${params}`;
+  }
+
+  function handOffToGithub(message) {
+    window.open(githubUrlFor(message), "_blank", "noopener");
+  }
+
+  function thanksNotice() {
+    const p = document.createElement("p");
+    p.style.margin = "0";
+    const strong = document.createElement("strong");
+    strong.textContent = "Thank you — that's saved. ";
+    p.append(strong, "Nobody else on the page can read it.");
+    return p;
+  }
+
+  function feedbackFailed(message, err) {
+    const frag = document.createDocumentFragment();
+    const p = document.createElement("p");
+    p.style.margin = "0 0 0.5rem";
+    const strong = document.createElement("strong");
+    strong.textContent = "Couldn't save that feedback. ";
+    p.append(strong, String(err.message || err));
+    const p2 = document.createElement("p");
+    p2.style.margin = "0";
+    const a = document.createElement("a");
+    a.href = githubUrlFor(message);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "Open it as a GitHub issue instead";
+    p2.append(a, " — your text is already filled in there.");
+    frag.append(p, p2);
+    return frag;
+  }
+
   // --------------------------------------------------------------- startup
 
   function fillSelects() {
@@ -387,6 +480,16 @@
     });
 
     el.refreshBtn.addEventListener("click", reload);
+
+    el.feedbackBtn.addEventListener("click", openFeedback);
+    el.feedbackCancel.addEventListener("click", closeFeedback);
+    el.feedbackForm.addEventListener("submit", sendFeedback);
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (!el.feedbackModal.hidden) closeFeedback();
+      else if (!el.nameModal.hidden && me) el.nameModal.hidden = true;
+    });
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) reload();

@@ -94,3 +94,36 @@ begin
     alter publication supabase_realtime add table interests;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- Feedback
+--
+-- The little "Something to say?" form in the page footer writes here.
+-- It exists so a friend can report a problem or float an idea without a
+-- GitHub account, without email, without even typing their name.
+--
+-- Unlike activities, this table is write-only for anon: anyone can insert,
+-- NOBODY can select. People say franker things when the whole group can't
+-- read it, so read the entries yourself in the Supabase table editor
+-- (Table editor → feedback), where your own login grants access.
+--
+-- Safe to re-run; this whole block can also be pasted on its own if the
+-- rest of the schema is already in place.
+-- ---------------------------------------------------------------------
+
+create table if not exists feedback (
+  id          uuid primary key default gen_random_uuid(),
+  kind        text not null default 'other'
+                check (kind in ('problem', 'idea', 'other')),
+  message     text not null check (char_length(trim(message)) between 1 and 2000),
+  from_name   text check (char_length(from_name) <= 40),
+  created_at  timestamptz not null default now()
+);
+
+alter table feedback enable row level security;
+
+drop policy if exists feedback_insert on feedback;
+create policy feedback_insert on feedback for insert to anon with check (true);
+-- Deliberately no select policy: submissions are not world-readable.
+
+grant insert on public.feedback to anon;

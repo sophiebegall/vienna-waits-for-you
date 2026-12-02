@@ -1,0 +1,26 @@
+name: Something's broken
+description: The page did something wrong, or something is annoying to use.
+title: "Broken: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No need to be thorough — one sentence is a perfectly good issue.
+        Don't have a GitHub account? Use the **Something to say?** link in the
+        footer of the page instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      placeholder: I tapped "I'm in" and nothing happened.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where were you?
+      description: Phone or laptop, and which browser, if you know.
+      placeholder: iPhone, Safari
+    validations:
+      required: false

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: No GitHub account? Say it on the page
+    url: https://sophiebegall.github.io/vienna-waits-for-you/
+    about: The "Something to say?" link in the footer sends feedback straight to Sophie — no account, no name needed.
+  - name: Add an activity to the list
+    url: https://sophiebegall.github.io/vienna-waits-for-you/
+    about: Ideas for things to do in Vienna go on the list itself, not here. This tracker is for the page.

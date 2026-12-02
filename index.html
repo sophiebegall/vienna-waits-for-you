@@ -90,7 +90,11 @@
 
 <footer class="wrap foot">
   <p>Anyone with this link can read the list and add to it, so keep it to the group chat.</p>
-  <p><button type="button" id="refreshBtn" class="btn-quiet">Refresh</button> <span id="liveDot" class="live" hidden>live</span></p>
+  <p>
+    <button type="button" id="feedbackBtn" class="btn-quiet">Something to say?</button>
+    <button type="button" id="refreshBtn" class="btn-quiet">Refresh</button>
+    <span id="liveDot" class="live" hidden>live</span>
+  </p>
 </footer>
 
 <!-- Name dialog -->
@@ -104,6 +108,40 @@
       <div class="modal-actions">
         <button type="button" id="nameCancel" class="btn-quiet" hidden>Cancel</button>
         <button type="submit" class="btn-primary">That's me</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Feedback dialog -->
+<div id="feedbackModal" class="modal" hidden>
+  <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-labelledby="feedbackTitle">
+    <h2 id="feedbackTitle">Something to say?</h2>
+    <p>Broken, annoying, or an idea for the page itself — write it here. No account, no name needed. Only Sophie reads these.</p>
+    <form id="feedbackForm" autocomplete="off">
+      <div class="field">
+        <label for="feedbackKind">What is it</label>
+        <select id="feedbackKind" name="kind">
+          <option value="problem">Something's broken or annoying</option>
+          <option value="idea">An idea for the page</option>
+          <option value="other" selected>Something else</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="feedbackMessage">Say it in your own words</label>
+        <textarea id="feedbackMessage" name="message" rows="5" maxlength="2000" required
+                  placeholder="The I'm in button does nothing on my phone in Safari."></textarea>
+      </div>
+      <div class="field">
+        <label for="feedbackName">Your name <span class="opt">optional, so I can ask back</span></label>
+        <input id="feedbackName" name="from_name" type="text" maxlength="40" placeholder="Sophie">
+      </div>
+      <p class="modal-foot">
+        On GitHub instead? <a href="https://github.com/sophiebegall/vienna-waits-for-you/issues/new/choose">Open an issue</a>.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="feedbackCancel" class="btn-quiet">Cancel</button>
+        <button type="submit" id="feedbackSend" class="btn-primary">Send it</button>
       </div>
     </form>
   </div>
