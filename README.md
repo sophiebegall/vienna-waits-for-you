@@ -17,8 +17,14 @@ schema.sql    paste into Supabase once
 1. Sign up at [supabase.com](https://supabase.com) and create a new project
    (free tier is plenty — pick the EU Central region, it's closest).
 2. In the left sidebar open **SQL Editor** → **New query**.
-3. Paste the whole of `schema.sql`, press **Run**. It creates two tables,
+3. Paste the whole of `schema.sql`, press **Run**. It creates the four tables,
    the access rules, and switches on live updates.
+
+The file is safe to re-run. **If you already had an earlier version of this
+site, run it again** — that's what adds the `categories` and `comments` tables.
+Until you do, the page says so at the top and works as it did before: the list,
+the kinds dropdown and "I'm in" all keep going, just without comments or the
+add/rename controls.
 
 ## 2. Point the site at it
 
@@ -60,6 +66,11 @@ it's remembered in their own browser.
 - **activities** — one row per idea: title, optional note, category, who added it.
 - **interests** — one row per person per activity. "I'm in" inserts a row,
   clicking again deletes it.
+- **comments** — one row per remark on an activity. The thread sits under each
+  entry, collapsed until you open it. Enter posts, Shift+Enter makes a new line.
+- **categories** — the kinds of thing in the dropdown and the filter. Anyone can
+  add one or rename one from **Add or rename** next to "Kind of thing", so the
+  list isn't frozen into the code.
 - Supabase Realtime pushes changes, so everyone's page updates within a second
   or two without refreshing.
 
@@ -87,6 +98,22 @@ grant delete on public.activities to anon;
 
 Dropping someone from an activity still works: `interests` keeps its delete
 policy, which is what the "I'm in" toggle uses.
+
+**Renaming a kind is safe; removing one isn't.** An activity stores its kind by
+slug, so a rename only changes the label and every entry filed under it follows
+along. There's deliberately no way to delete a kind from the page: its activities
+would be left pointing at nothing and would show a bare slug instead of a label.
+If you really must remove one, re-point its activities in the Supabase table
+editor first.
+
+**Anyone can rename any kind.** With no logins there's nothing to scope an edit
+to, so the rename control is open to everyone with the link, like the rest of
+the list. Renames are quiet — if someone changes a label, the only trace is the
+new name.
+
+**Comments are permanent too,** for the same reason as entries: a delete policy
+without logins would let anyone delete anyone else's comment. There's no Delete
+button to match.
 
 **If it gets spammed,** go to Supabase → **Authentication → Policies** and drop
 the `anon` insert policies; the list stays readable but goes frozen until you put
