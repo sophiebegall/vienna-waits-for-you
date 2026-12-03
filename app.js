@@ -8,7 +8,11 @@
 (() => {
   "use strict";
 
-  const CATEGORIES = [
+  /* The kinds normally come from the `categories` table so anyone can add one
+   * without a deploy. This list is only a standby for the moment between
+   * pushing a new version of the site and running the new schema.sql: the
+   * dropdown still works, and the add/rename controls stay out of sight. */
+  const FALLBACK_CATEGORIES = [
     ["kaffeehaus", "Kaffeehaus"],
     ["essen", "Food"],
     ["heuriger", "Heuriger & wine"],
@@ -20,7 +24,7 @@
     ["markt", "Markets & shops"],
     ["sonstiges", "Something else"],
   ];
-  const CATEGORY_LABEL = new Map(CATEGORIES);
+  const DEFAULT_CATEGORY = "sonstiges";
 
   const NAME_KEY = "vienna.bucketlist.name";
   const SORT_KEY = "vienna.bucketlist.sort";
@@ -45,13 +49,33 @@
     nameCancel: document.getElementById("nameCancel"),
     refreshBtn: document.getElementById("refreshBtn"),
     liveDot: document.getElementById("liveDot"),
+    kindsBtn: document.getElementById("kindsBtn"),
+    kindsModal: document.getElementById("kindsModal"),
+    kindsList: document.getElementById("kindsList"),
+    kindsStatus: document.getElementById("kindsStatus"),
+    kindsClose: document.getElementById("kindsClose"),
+    kindForm: document.getElementById("kindForm"),
+    kindInput: document.getElementById("kindInput"),
+    kindAddBtn: document.getElementById("kindAddBtn"),
   };
 
-  /** @type {{activities: any[], interests: any[]}} */
-  const state = { activities: [], interests: [] };
+  /** @type {{categories: any[], activities: any[], interests: any[], comments: any[]}} */
+  const state = { categories: [], activities: [], interests: [], comments: [] };
+
+  /* Which optional tables this database actually has. Both start out assumed
+   * present and are switched off if a read comes back "no such table", so an
+   * un-migrated database degrades to the old page instead of breaking. */
+  const has = { categories: true, comments: true };
+
   let me = "";
   let db = null;
-  let busy = new Set();
+  const busy = new Set();          // activities with an interest write in flight
+  const openThreads = new Set();   // activities whose comments are expanded
+  const drafts = new Map();        // activity id -> half-typed comment
+  const posting = new Set();       // activities with a comment write in flight
+  let loaded = false;              // has a first read come back yet?
+  let wantFilter = "all";          // filter to re-apply once the kinds load
+  let optionsKey = "";             // signature of the kinds in the dropdowns
 
   // ---------------------------------------------------------------- store
 
@@ -105,6 +129,21 @@
     return p;
   }
 
+  function migrationNotice() {
+    const missing = [];
+    if (!has.categories) missing.push("kinds");
+    if (!has.comments) missing.push("comments");
+    const p = document.createElement("p");
+    p.style.margin = "0";
+    const strong = document.createElement("strong");
+    strong.textContent = `The ${missing.join(" and ")} table${missing.length > 1 ? "s aren't" : " isn't"} there yet.`;
+    const code = document.createElement("code");
+    code.textContent = "schema.sql";
+    p.append(strong, " Run ", code, " again in the Supabase SQL editor — it's safe to re-run — and this page picks ",
+      missing.length > 1 ? "them" : "it", " up on the next refresh. Everything else works meanwhile.");
+    return p;
+  }
+
   // ----------------------------------------------------------------- name
 
   function openNameModal(cancellable) {
@@ -122,19 +161,60 @@
     render();
   }
 
+  function isMe(person) {
+    return Boolean(me) && person.toLowerCase() === me.toLowerCase();
+  }
+
   // ----------------------------------------------------------------- data
+
+  /* PostgREST reports an absent table either by Postgres' own code or by its
+   * own schema-cache code, depending on version — treat both as "not there". */
+  function isMissingTable(error) {
+    if (!error) return false;
+    if (error.code === "42P01" || error.code === "PGRST205") return true;
+    return /does not exist|could not find the table/i.test(error.message || "");
+  }
 
   async function load() {
     if (!db) return;
-    const [acts, ints] = await Promise.all([
+
+    const reads = [
       db.from("activities").select("id,title,note,category,added_by,created_at"),
       db.from("interests").select("id,activity_id,person,created_at"),
-    ]);
+      has.categories
+        ? db.from("categories").select("id,slug,label,created_at")
+        : Promise.resolve({ data: [], error: null }),
+      has.comments
+        ? db.from("comments").select("id,activity_id,person,body,created_at")
+        : Promise.resolve({ data: [], error: null }),
+    ];
+    const [acts, ints, cats, coms] = await Promise.all(reads);
+
     if (acts.error) throw acts.error;
     if (ints.error) throw ints.error;
+
+    // The two newer tables are optional: a database that hasn't had the
+    // updated schema.sql run yet still shows the list.
+    if (cats.error) {
+      if (!isMissingTable(cats.error)) throw cats.error;
+      has.categories = false;
+    }
+    if (coms.error) {
+      if (!isMissingTable(coms.error)) throw coms.error;
+      has.comments = false;
+    }
+
     state.activities = acts.data || [];
     state.interests = ints.data || [];
-    clearStatus();
+    state.categories = (cats.data || []).slice()
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
+    state.comments = coms.data || [];
+
+    loaded = true;
+
+    if (has.categories && has.comments) clearStatus();
+    else showStatus(migrationNotice(), false);
+
     render();
   }
 
@@ -150,6 +230,217 @@
     return state.interests.filter((i) => i.activity_id === activityId);
   }
 
+  function commentsFor(activityId) {
+    return state.comments
+      .filter((c) => c.activity_id === activityId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  }
+
+  // ------------------------------------------------------------------ kinds
+
+  /** The kinds to show: the table when we have it, the standby list if not. */
+  function kinds() {
+    if (has.categories && state.categories.length > 0) {
+      return state.categories.map((c) => [c.slug, c.label]);
+    }
+    return FALLBACK_CATEGORIES;
+  }
+
+  function categoryLabel(slug) {
+    const found = kinds().find(([value]) => value === slug);
+    // An activity can outlive the kind it names if a row is removed straight
+    // in Supabase; showing the bare slug beats showing nothing.
+    return found ? found[1] : slug;
+  }
+
+  /** A kind the dropdown can land on by default, even if 'sonstiges' is gone. */
+  function defaultCategory() {
+    const all = kinds();
+    if (all.some(([value]) => value === DEFAULT_CATEGORY)) return DEFAULT_CATEGORY;
+    return all.length > 0 ? all[0][0] : DEFAULT_CATEGORY;
+  }
+
+  function slugify(label) {
+    const base = label
+      .toLowerCase()
+      .replace(/ß/g, "ss")
+      .replace(/&/g, " und ")
+      .normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40)
+      .replace(/-+$/, "");
+    return base || "kind";
+  }
+
+  /** A slug no existing kind is using, since the column is unique. */
+  function freeSlug(label) {
+    const taken = new Set(state.categories.map((c) => c.slug));
+    const base = slugify(label);
+    if (!taken.has(base)) return base;
+    for (let n = 2; n < 200; n += 1) {
+      const suffix = `-${n}`;
+      const candidate = base.slice(0, 40 - suffix.length).replace(/-+$/, "") + suffix;
+      if (!taken.has(candidate)) return candidate;
+    }
+    return `${base.slice(0, 32)}-${Date.now().toString(36).slice(-6)}`;
+  }
+
+  /** Rebuild both dropdowns, keeping what each one had selected. */
+  function syncCategoryOptions() {
+    const all = kinds();
+    const key = all.map((pair) => pair.join("\u0000")).join("\u0001");
+    if (key === optionsKey) return;
+    optionsKey = key;
+
+    const chosen = el.catInput.value;
+    el.catInput.replaceChildren(...all.map(([value, label]) => {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      return opt;
+    }));
+    el.catInput.value = all.some(([value]) => value === chosen) ? chosen : defaultCategory();
+
+    const everything = document.createElement("option");
+    everything.value = "all";
+    everything.textContent = "Everything";
+    el.filterInput.replaceChildren(everything, ...all.map(([value, label]) => {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      return opt;
+    }));
+    // wantFilter holds what this person last picked, including a kind that
+    // hadn't loaded yet when the page opened.
+    el.filterInput.value = all.some(([value]) => value === wantFilter) ? wantFilter : "all";
+  }
+
+  function kindsNotice(message, isError) {
+    el.kindsStatus.textContent = message;
+    el.kindsStatus.classList.toggle("is-error", Boolean(isError));
+    el.kindsStatus.hidden = !message;
+  }
+
+  function openKindsModal() {
+    kindsNotice("");
+    el.kindInput.value = "";
+    renderKinds();
+    el.kindsModal.hidden = false;
+    el.kindInput.focus();
+  }
+
+  function renderKinds() {
+    if (!has.categories) {
+      el.kindsList.replaceChildren();
+      return;
+    }
+    el.kindsList.replaceChildren(...state.categories.map((cat) => {
+      const row = document.createElement("div");
+      row.className = "kind-row";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.maxLength = 40;
+      input.value = cat.label;
+      input.setAttribute("aria-label", `Name of the “${cat.label}” kind`);
+
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "btn-quiet kind-save";
+      save.textContent = "Save";
+      save.disabled = true;
+
+      const changed = () => {
+        const next = input.value.trim();
+        save.disabled = next === "" || next === cat.label;
+      };
+      input.addEventListener("input", changed);
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        if (!save.disabled) save.click();
+      });
+      save.addEventListener("click", () => renameKind(cat, input.value.trim(), save));
+
+      const count = document.createElement("span");
+      count.className = "kind-count";
+      const used = state.activities.filter((a) => a.category === cat.slug).length;
+      count.textContent = used === 0 ? "unused" : `${used} ${used === 1 ? "entry" : "entries"}`;
+
+      row.append(input, save, count);
+      return row;
+    }));
+  }
+
+  async function addKind(event) {
+    event.preventDefault();
+    if (!db || !has.categories) return;
+
+    const label = el.kindInput.value.trim();
+    if (!label) return;
+
+    const clash = state.categories
+      .find((c) => c.label.trim().toLowerCase() === label.toLowerCase());
+    if (clash) {
+      kindsNotice(`There's already a kind called “${clash.label}”.`, true);
+      return;
+    }
+
+    el.kindAddBtn.disabled = true;
+    el.kindAddBtn.textContent = "Adding…";
+    try {
+      const slug = freeSlug(label);
+      const { error } = await db.from("categories").insert({ slug, label });
+      if (error) throw error;
+      el.kindInput.value = "";
+      kindsNotice(`Added “${label}”.`, false);
+      await load();
+      renderKinds();
+      el.catInput.value = slug;   // most likely what they're about to file
+      el.kindInput.focus();
+    } catch (err) {
+      kindsNotice(duplicateMessage(err) || `That kind wasn't saved: ${err.message || err}`, true);
+    } finally {
+      el.kindAddBtn.disabled = false;
+      el.kindAddBtn.textContent = "Add";
+    }
+  }
+
+  async function renameKind(cat, label, saveBtn) {
+    if (!db || !has.categories || !label || label === cat.label) return;
+
+    const clash = state.categories.find((c) =>
+      c.id !== cat.id && c.label.trim().toLowerCase() === label.toLowerCase());
+    if (clash) {
+      kindsNotice(`There's already a kind called “${clash.label}”.`, true);
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
+    try {
+      const { error } = await db.from("categories").update({ label }).eq("id", cat.id);
+      if (error) throw error;
+      kindsNotice(`“${cat.label}” is now “${label}”.`, false);
+      await load();
+      renderKinds();
+    } catch (err) {
+      kindsNotice(duplicateMessage(err) || `That rename didn't save: ${err.message || err}`, true);
+      saveBtn.disabled = false;
+    } finally {
+      saveBtn.textContent = "Save";
+    }
+  }
+
+  /* 23505 is the unique index on the label — someone else added or renamed a
+   * kind to this name between our check and our write. */
+  function duplicateMessage(err) {
+    return err && err.code === "23505"
+      ? "Someone just used that name for another kind. Try a different one."
+      : null;
+  }
+
   // --------------------------------------------------------------- render
 
   function peopleSentence(names) {
@@ -159,20 +450,115 @@
     return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   }
 
+  function shortDate(iso) {
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) return "";
+    return when.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+
+  function buildThread(activity) {
+    const list = commentsFor(activity.id);
+    const open = openThreads.has(activity.id);
+
+    const wrap = document.createElement("div");
+    wrap.className = "thread";
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn-quiet thread-toggle";
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.textContent = list.length === 0
+      ? (open ? "Hide" : "Say something")
+      : `${list.length} ${list.length === 1 ? "comment" : "comments"}`;
+    toggle.addEventListener("click", () => {
+      if (open) openThreads.delete(activity.id);
+      else openThreads.add(activity.id);
+      render();
+    });
+    wrap.append(toggle);
+
+    if (!open) return wrap;
+
+    const panel = document.createElement("div");
+    panel.className = "thread-panel";
+
+    list.forEach((comment) => {
+      const row = document.createElement("div");
+      row.className = "comment";
+      if (isMe(comment.person)) row.classList.add("is-mine");
+
+      const head = document.createElement("p");
+      head.className = "comment-head";
+      const who = document.createElement("b");
+      who.textContent = comment.person;
+      const when = document.createElement("span");
+      when.className = "comment-when";
+      when.textContent = shortDate(comment.created_at);
+      head.append(who, when);
+
+      const body = document.createElement("p");
+      body.className = "comment-body";
+      body.textContent = comment.body;
+
+      // No Delete button: comments have no delete policy (see schema.sql).
+      row.append(head, body);
+      panel.append(row);
+    });
+
+    const form = document.createElement("form");
+    form.className = "comment-form";
+    form.autocomplete = "off";
+
+    const field = document.createElement("textarea");
+    field.className = "comment-input";
+    field.rows = 2;
+    field.maxLength = 600;
+    field.placeholder = list.length === 0
+      ? "First word on this one…"
+      : "Add to the thread…";
+    field.setAttribute("aria-label", `Comment on “${activity.title}”`);
+    field.value = drafts.get(activity.id) || "";
+    field.addEventListener("input", () => {
+      if (field.value) drafts.set(activity.id, field.value);
+      else drafts.delete(activity.id);
+    });
+    // Enter sends, Shift+Enter makes a new line.
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    const send = document.createElement("button");
+    send.type = "submit";
+    send.className = "btn-quiet comment-send";
+    send.textContent = posting.has(activity.id) ? "Posting…" : "Post";
+    send.disabled = posting.has(activity.id) || !db;
+
+    form.append(field, send);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      addComment(activity, field.value.trim());
+    });
+
+    panel.append(form);
+    wrap.append(panel);
+    return wrap;
+  }
+
   function buildEntry(activity) {
     const ints = interestsFor(activity.id);
     const names = ints
       .slice()
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
       .map((i) => i.person);
-    const mine = me && names.some((n) => n.toLowerCase() === me.toLowerCase());
+    const mine = names.some((n) => isMe(n));
     const isWorking = busy.has(activity.id);
 
     const entry = document.createElement("article");
     entry.className = "entry";
-    if (me && activity.added_by.toLowerCase() === me.toLowerCase()) {
-      entry.classList.add("is-mine");
-    }
+    if (isMe(activity.added_by)) entry.classList.add("is-mine");
 
     const h3 = document.createElement("h3");
     h3.className = "entry-title";
@@ -213,7 +599,7 @@
 
     const tag = document.createElement("span");
     tag.className = "tag";
-    tag.textContent = CATEGORY_LABEL.get(activity.category) || activity.category;
+    tag.textContent = categoryLabel(activity.category);
     side.append(tag);
 
     const inBtn = document.createElement("button");
@@ -223,16 +609,30 @@
     inBtn.textContent = isWorking ? "…" : "I'm in";
     inBtn.title = mine ? "Click to drop out" : "Count me in";
     inBtn.disabled = isWorking || !db;
-    inBtn.addEventListener("click", () => toggleInterest(activity, Boolean(mine)));
+    inBtn.addEventListener("click", () => toggleInterest(activity, mine));
     side.append(inBtn);
 
     entry.append(side);
+
+    if (has.comments) entry.append(buildThread(activity));
+
     return entry;
   }
 
   function render() {
+    syncCategoryOptions();
+    el.kindsBtn.hidden = !loaded || !has.categories || !db;
+
     const filter = el.filterInput.value;
     const sort = el.sortInput.value;
+
+    // A comment box being typed in is replaced along with everything else, so
+    // note where the caret was and put it back afterwards.
+    const active = document.activeElement;
+    const focusedThread = active && active.classList.contains("comment-input")
+      ? active.closest(".entry")?.dataset.id || null
+      : null;
+    const caret = focusedThread ? active.selectionStart : 0;
 
     let rows = state.activities.slice();
     if (filter !== "all") rows = rows.filter((a) => a.category === filter);
@@ -249,7 +649,11 @@
       return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
     });
 
-    el.items.replaceChildren(...rows.map(buildEntry));
+    el.items.replaceChildren(...rows.map((activity) => {
+      const entry = buildEntry(activity);
+      entry.dataset.id = activity.id;
+      return entry;
+    }));
 
     const total = state.activities.length;
     const shown = rows.length;
@@ -262,6 +666,16 @@
     el.empty.hidden = total !== 0;
     if (total > 0 && shown === 0) {
       el.items.replaceChildren(emptyFilterRow());
+    }
+
+    if (focusedThread) {
+      const field = el.items
+        .querySelector(`.entry[data-id="${focusedThread}"] .comment-input`);
+      if (field) {
+        field.focus();
+        const at = Math.min(caret, field.value.length);
+        field.setSelectionRange(at, at);
+      }
     }
   }
 
@@ -294,7 +708,7 @@
       });
       if (error) throw error;
       el.addForm.reset();
-      el.catInput.value = "sonstiges";
+      el.catInput.value = defaultCategory();
       await load();
       el.titleInput.focus();
     } catch (err) {
@@ -313,8 +727,7 @@
     render();
     try {
       if (currentlyIn) {
-        const mineRow = interestsFor(activity.id)
-          .find((i) => i.person.toLowerCase() === me.toLowerCase());
+        const mineRow = interestsFor(activity.id).find((i) => isMe(i.person));
         if (mineRow) {
           const { error } = await db.from("interests").delete().eq("id", mineRow.id);
           if (error) throw error;
@@ -334,34 +747,36 @@
     }
   }
 
-  // --------------------------------------------------------------- startup
+  async function addComment(activity, body) {
+    if (!db || !has.comments) return;
+    if (!me) { openNameModal(true); return; }
+    if (!body || posting.has(activity.id)) return;
 
-  function fillSelects() {
-    CATEGORIES.forEach(([value, label]) => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      el.catInput.append(opt);
-    });
-    el.catInput.value = "sonstiges";
-
-    const all = document.createElement("option");
-    all.value = "all";
-    all.textContent = "Everything";
-    el.filterInput.append(all);
-    CATEGORIES.forEach(([value, label]) => {
-      const opt = document.createElement("option");
-      opt.value = value;
-      opt.textContent = label;
-      el.filterInput.append(opt);
-    });
+    posting.add(activity.id);
+    render();
+    try {
+      const { error } = await db.from("comments")
+        .insert({ activity_id: activity.id, person: me, body });
+      if (error) throw error;
+      drafts.delete(activity.id);
+      await load();
+    } catch (err) {
+      showStatus(errorNotice(`Your comment wasn't posted: ${err.message || err}`), true);
+    } finally {
+      posting.delete(activity.id);
+      render();
+      const field = el.items
+        .querySelector(`.entry[data-id="${activity.id}"] .comment-input`);
+      if (field) field.focus();
+    }
   }
+
+  // --------------------------------------------------------------- startup
 
   function restoreControls() {
     const sort = readStore(SORT_KEY);
     if (sort) el.sortInput.value = sort;
-    const filter = readStore(FILTER_KEY);
-    if (filter) el.filterInput.value = filter;
+    wantFilter = readStore(FILTER_KEY) || "all";
   }
 
   function wireEvents() {
@@ -372,7 +787,8 @@
       render();
     });
     el.filterInput.addEventListener("change", () => {
-      writeStore(FILTER_KEY, el.filterInput.value);
+      wantFilter = el.filterInput.value;
+      writeStore(FILTER_KEY, wantFilter);
       render();
     });
 
@@ -386,6 +802,16 @@
       el.nameModal.hidden = true;
     });
 
+    el.kindsBtn.addEventListener("click", openKindsModal);
+    el.kindsClose.addEventListener("click", () => { el.kindsModal.hidden = true; });
+    el.kindForm.addEventListener("submit", addKind);
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      if (!el.kindsModal.hidden) el.kindsModal.hidden = true;
+      else if (!el.nameModal.hidden && me) el.nameModal.hidden = true;
+    });
+
     el.refreshBtn.addEventListener("click", reload);
 
     document.addEventListener("visibilitychange", () => {
@@ -395,16 +821,25 @@
 
   function subscribeLive() {
     if (!db) return;
-    db.channel("bucketlist")
-      .on("postgres_changes", { event: "*", schema: "public", table: "activities" }, reload)
-      .on("postgres_changes", { event: "*", schema: "public", table: "interests" }, reload)
-      .subscribe((status) => {
-        el.liveDot.hidden = status !== "SUBSCRIBED";
+    const changes = { event: "*", schema: "public" };
+    const channel = db.channel("bucketlist")
+      .on("postgres_changes", { ...changes, table: "activities" }, reload)
+      .on("postgres_changes", { ...changes, table: "interests" }, reload);
+    if (has.categories) {
+      channel.on("postgres_changes", { ...changes, table: "categories" }, async () => {
+        await reload();
+        if (!el.kindsModal.hidden) renderKinds();
       });
+    }
+    if (has.comments) {
+      channel.on("postgres_changes", { ...changes, table: "comments" }, reload);
+    }
+    channel.subscribe((status) => {
+      el.liveDot.hidden = status !== "SUBSCRIBED";
+    });
   }
 
   function start() {
-    fillSelects();
     restoreControls();
     wireEvents();
 

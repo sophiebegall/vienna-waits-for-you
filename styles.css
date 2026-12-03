@@ -237,6 +237,13 @@ body {
 .field { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
 .field-title, .field-note { grid-column: 1 / -1; }
 
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .field label {
   font-size: var(--step--1);
   font-weight: 500;
@@ -438,6 +445,159 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .empty-body { margin: 0 auto; max-width: 40ch; font-size: var(--step--1); }
 
 /* ------------------------------------------------------------------ */
+/* Comments                                                            */
+/* ------------------------------------------------------------------ */
+
+.thread {
+  grid-column: 1;
+  margin-top: 0.6rem;
+}
+
+.thread-toggle {
+  border-bottom-style: dashed;
+  letter-spacing: 0.02em;
+}
+.thread-toggle[aria-expanded="true"] { color: var(--brass); border-bottom-color: var(--brass); }
+
+.thread-panel {
+  margin-top: 0.9rem;
+  padding-left: 0.9rem;
+  border-left: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.comment { max-width: 54ch; }
+.comment.is-mine { box-shadow: inset 2px 0 0 var(--brass); padding-left: 0.6rem; }
+
+.comment-head {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+}
+.comment-head b {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.comment-when { font-variant-numeric: tabular-nums; }
+
+.comment-body {
+  margin: 0.15rem 0 0;
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  max-width: 54ch;
+}
+
+.comment-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--step--1);
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 0.5rem 0.6rem;
+  resize: vertical;
+}
+.comment-input::placeholder { color: var(--ink-faint); }
+.comment-input:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.comment-send {
+  flex: none;
+  padding-bottom: 0.45rem;
+  font-weight: 600;
+}
+.comment-send:disabled { opacity: 0.45; cursor: default; }
+
+/* ------------------------------------------------------------------ */
+/* Kinds dialog                                                        */
+/* ------------------------------------------------------------------ */
+
+.modal-card.is-wide { max-width: 30rem; }
+
+.kinds-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--rule);
+  max-height: min(44vh, 22rem);
+  overflow-y: auto;
+}
+
+.kind-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.kind-row input[type="text"] { padding: 0.4rem 0.5rem; font-size: var(--step--1); }
+
+.kind-save { font-weight: 600; }
+.kind-save:disabled {
+  opacity: 0.35;
+  cursor: default;
+  color: var(--ink-soft);
+  border-bottom-color: var(--rule);
+}
+
+.kind-count {
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 5.5em;
+  text-align: right;
+}
+
+.kinds-status {
+  margin: 0.9rem 0 0 !important;
+  font-size: var(--step--1);
+  color: var(--verd);
+}
+.kinds-status.is-error { color: #b4452f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .kinds-status.is-error { color: #e2806b; }
+}
+:root[data-theme="dark"] .kinds-status.is-error { color: #e2806b; }
+
+.kind-add { margin-top: 1.25rem; }
+.kind-add label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: var(--step--1);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+.kind-add-row { display: flex; gap: 0.75rem; }
+.kind-add-row .btn-primary {
+  grid-column: auto;
+  flex: none;
+  padding: 0.6rem 1.1rem;
+}
+
+/* ------------------------------------------------------------------ */
 /* Footer                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -484,6 +644,8 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
   place-items: center;
   padding: var(--gutter);
   background: rgba(10, 11, 14, 0.6);
+  /* A long list of kinds on a short screen has to scroll somewhere. */
+  overflow-y: auto;
 }
 .modal-card {
   width: 100%;
@@ -531,6 +693,10 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
     margin-top: 0.5rem;
   }
   .listing-head { flex-direction: column; align-items: flex-start; }
+  .comment-form { flex-direction: column; align-items: stretch; }
+  .comment-send { align-self: flex-start; padding-bottom: 1px; }
+  .kind-row { grid-template-columns: 1fr auto; }
+  .kind-count { grid-column: 1 / -1; text-align: left; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

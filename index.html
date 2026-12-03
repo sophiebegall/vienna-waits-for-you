@@ -39,7 +39,10 @@
                placeholder="Melange and Sachertorte at Café Central">
       </div>
       <div class="field field-cat">
-        <label for="catInput">Kind of thing</label>
+        <div class="field-head">
+          <label for="catInput">Kind of thing</label>
+          <button type="button" id="kindsBtn" class="btn-quiet" hidden>Add or rename</button>
+        </div>
         <select id="catInput" name="category"></select>
       </div>
       <div class="field field-note">
@@ -92,6 +95,29 @@
   <p>Anyone with this link can read the list and add to it, so keep it to the group chat.</p>
   <p><button type="button" id="refreshBtn" class="btn-quiet">Refresh</button> <span id="liveDot" class="live" hidden>live</span></p>
 </footer>
+
+<!-- Kinds dialog -->
+<div id="kindsModal" class="modal" hidden>
+  <div class="modal-card is-wide" role="dialog" aria-modal="true" aria-labelledby="kindsModalTitle">
+    <h2 id="kindsModalTitle">Kinds of thing</h2>
+    <p>These fill the dropdown and the filter, and everyone sees the same set. Rename one and every entry filed under it follows along.</p>
+
+    <div id="kindsList" class="kinds-list"></div>
+    <p id="kindsStatus" class="kinds-status" role="status" hidden></p>
+
+    <form id="kindForm" autocomplete="off" class="kind-add">
+      <label for="kindInput">Add a kind</label>
+      <div class="kind-add-row">
+        <input id="kindInput" type="text" maxlength="40" required placeholder="Swimming spots">
+        <button type="submit" id="kindAddBtn" class="btn-primary">Add</button>
+      </div>
+    </form>
+
+    <div class="modal-actions">
+      <button type="button" id="kindsClose" class="btn-primary">Done</button>
+    </div>
+  </div>
+</div>
 
 <!-- Name dialog -->
 <div id="nameModal" class="modal" hidden>
