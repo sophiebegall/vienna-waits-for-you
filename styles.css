@@ -250,7 +250,7 @@ body {
   letter-spacing: 0;
 }
 
-input[type="text"], select {
+input[type="text"], select, textarea {
   width: 100%;
   min-width: 0;
   font: inherit;
@@ -260,7 +260,8 @@ input[type="text"], select {
   border-radius: 0;
   padding: 0.6rem 0.7rem;
 }
-input[type="text"]::placeholder { color: var(--ink-faint); }
+input[type="text"]::placeholder, textarea::placeholder { color: var(--ink-faint); }
+textarea { resize: vertical; line-height: 1.5; }
 
 .btn-primary {
   grid-column: 1 / -1;
@@ -493,6 +494,16 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
   border-top: 3px solid var(--brass);
   padding: 1.5rem;
 }
+.modal-card-wide { max-width: 30rem; }
+.modal-card form { display: flex; flex-direction: column; gap: 0.9rem; }
+.modal-card .modal-foot {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+}
+.modal-card .modal-foot a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); }
+.modal-card .modal-foot a:hover { color: var(--brass); text-decoration-color: var(--brass); }
+
 .modal-card h2 {
   margin: 0 0 0.5rem;
   font-family: var(--font-display);

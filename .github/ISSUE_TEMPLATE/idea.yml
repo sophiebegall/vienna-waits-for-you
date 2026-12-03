@@ -1,0 +1,24 @@
+name: An idea
+description: Something the page should do, or do differently.
+title: "Idea: "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Half-formed ideas are welcome. Don't have a GitHub account? Use the
+        **Something to say?** link in the footer of the page instead.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's the idea?
+      placeholder: Let people add a date, so we can see what's happening this week.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it make easier?
+      description: Optional — the problem behind the idea is often the useful part.
+    validations:
+      required: false
